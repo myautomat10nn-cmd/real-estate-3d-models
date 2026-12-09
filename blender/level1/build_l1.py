@@ -181,6 +181,10 @@ M = {
     'earth': noise_mat('Distant ground', srgb('#a39b8d'), srgb('#8f887b'), 0.05, 0.9),
     'paving': noise_mat('Paving', srgb('#b9b1a3'), srgb('#a9a194'), 4, 0.8),
     'tv': mat('TV', (0.01, 0.01, 0.012), 0.15),
+    'shutter': mat('Shutter box', srgb('#2b2c2e'), 0.5, 0.3),
+    'radiator': mat('Black radiator', srgb('#1b1b1c'), 0.35, 0.2),
+    'soffit': mat('Balcony soffit', srgb('#e9e7e2'), 0.85),
+    'soil': noise_mat('Soil', srgb('#3a2c22'), srgb('#2c2119'), 20, 1.0),
 }
 
 # ---------------------------------------------------------------- geometry helpers
@@ -264,72 +268,54 @@ box('ceiling', min(fx), max(fx), min(fz), max(fz), H, H + SLAB, 'ceiling')
 for c in PLAN['core']:
     box('core', c[0], c[2], c[1], c[3], 0, H, 'wall')
 
-# interior walls (door positions read off the furnished first-floor sheet)
-wall(4.69, 0.12, 4.69, 3.46, doors=[(2.9, 0.8)], hinge=1)          # bedroom 1 | bath + hall
-wall(0.12, 3.46, 5.66, 3.46)                               # bedroom 1 | bedroom 2
-wall(4.69, 2.31, 6.81, 2.31, doors=[(5.6, 0.75)], side=1, hinge=1)         # bath | hall
-wall(5.66, 3.46, 5.66, 6.85, doors=[(3.95, 0.8)])         # bedroom 2 | hall
-wall(6.35, 3.46, 6.35, 6.85, doors=[(4.55, 0.9)], leaves=False)         # hall | living
-wall(6.35, 3.46, 6.81, 3.46)
-wall(6.81, 4.04, 10.39, 4.04, doors=[(8.7, 1.0)], leaves=False)         # stair landing | living (front door)
-wall(10.39, 4.04, 12.7, 4.04, doors=[(11.4, 0.75)])       # wc | living
+# interior walls and doors, read off the first-floor plan sheet (PDF page 3, 1/100)
+wall(4.69, 0.12, 4.69, 3.46, doors=[(2.9, 0.8)], hinge=1)                 # room 1 | hall (door into room 1)
+wall(0.12, 3.46, 5.66, 3.46, doors=[(5.1, 0.8)], side=1, hinge=1)         # room 1 | bedroom 2, bedroom 2 door from the hall
+wall(4.69, 2.31, 6.81, 2.31, doors=[(5.1, 0.8)])                          # bath | hall (door into the bath)
+wall(5.66, 3.46, 5.66, 6.85)                                               # bedroom 2 | living
+wall(5.66, 3.98, 6.81, 3.98, doors=[(6.2, 0.86)], hinge=1)                # hall | living
+wall(6.81, 4.04, 10.39, 4.04, doors=[(9.6, 1.0)], leaves=False)           # stair landing | living (front door)
+wall(10.39, 4.04, 12.7, 4.04, doors=[(10.95, 0.75)])                      # wc | living
 wall(10.39, 2.77, 10.39, 4.04); wall(10.39, 2.77, 12.59, 2.77); wall(12.7, 1.45, 12.7, 4.04)
-wall(12.7, 1.45, 15.24, 1.45)                              # kitchen | lightwell (kitchen opens to dining)
+wall(12.7, 1.45, 15.24, 1.45)                                              # kitchen | lightwell
+box('hall_bulkhead', 4.69, 6.81, 2.31, 3.98, 2.42, H, 'ceiling')           # dropped gypsum ceiling in the hall, as filmed
 
-# exterior walls: bays of ~3 m; full-height glazing onto balconies, tall windows elsewhere, solid on the core
-def inside(x, z, r):
-    return r[0] < x < r[2] and r[1] < z < r[3]
+# exterior walls: solid, with the openings the plan draws (thin double lines), each a two-panel black slider
+# under a roller-shutter box, as in the footage
+SHEAD = 2.42
+def slider(horiz, c, o0, o1):
+    L = o1 - o0; fr = 0.06; pw = L / 2 + 0.03
+    def B(name, a0, a1, d0, d1, y0, y1, m):
+        if horiz: box(name, a0, a1, c + d0, c + d1, y0, y1, m)
+        else: box(name, c + d0, c + d1, a0, a1, y0, y1, m)
+    for (a0, a1, y0, y1) in [(o0, o1, SHEAD - fr, SHEAD), (o0, o1, 0, 0.03), (o0, o0 + fr, 0, SHEAD), (o1 - fr, o1, 0, SHEAD)]:
+        B('frame', a0, a1, -0.07, 0.07, y0, y1, 'frame')
+    for k, (p0, d) in enumerate([(o0 + fr, -0.025), (o1 - fr - pw, 0.025)]):
+        p1 = p0 + pw - (fr if k == 0 else -fr) * 0 
+        B('glass', p0 + 0.04, p1 - 0.04, d - 0.008, d + 0.008, 0.07, SHEAD - fr - 0.04, 'glass')
+        for (a0, a1, y0, y1) in [(p0, p0 + 0.045, 0.03, SHEAD - fr), (p1 - 0.045, p1, 0.03, SHEAD - fr), (p0, p1, 0.03, 0.075), (p0, p1, SHEAD - fr - 0.045, SHEAD - fr)]:
+            B('frame', a0, a1, d - 0.02, d + 0.02, y0, y1, 'frame')
+    B('shutter_box', o0 - 0.05, o1 + 0.05, -ET / 2 + 0.02, ET / 2 + 0.04, SHEAD, H, 'shutter')
 
-def pane(x0, z0, x1, z1, y0, y1, horiz):
-    t = 0.03
-    if horiz: box('glass', x0, x1, z0 - t, z0 + t, y0, y1, 'glass')
-    else: box('glass', x0 - t, x0 + t, z0, z1, y0, y1, 'glass')
-    f = 0.05
-    # frame: head, sill, jambs + meeting rail
-    if horiz:
-        L = x1 - x0
-        for (a, b, c, d) in [(x0, x1, y1 - f, y1), (x0, x1, y0, y0 + f), (x0, x0 + f, y0, y1), (x1 - f, x1, y0, y1)] + ([(x0 + L / 2 - f / 2, x0 + L / 2 + f / 2, y0, y1)] if L > 1.6 else []):
-            box('frame', a, b, z0 - 0.06, z0 + 0.06, c, d, 'frame')
-    else:
-        L = z1 - z0
-        for (a, b, c, d) in [(z0, z1, y1 - f, y1), (z0, z1, y0, y0 + f), (z0, z0 + f, y0, y1), (z1 - f, z1, y0, y1)] + ([(z0 + L / 2 - f / 2, z0 + L / 2 + f / 2, y0, y1)] if L > 1.6 else []):
-            box('frame', x0 - 0.06, x0 + 0.06, a, b, c, d, 'frame')
+def ext_wall(horiz, c, a, b, openings=()):
+    s0 = a - ET / 2
+    for o0, o1 in sorted(openings):
+        if horiz: box('ext', s0, o0, c - ET / 2, c + ET / 2, 0, H, 'wall')
+        else: box('ext', c - ET / 2, c + ET / 2, s0, o0, 0, H, 'wall')
+        slider(horiz, c, o0, o1); s0 = o1
+    if horiz: box('ext', s0, b + ET / 2, c - ET / 2, c + ET / 2, 0, H, 'wall')
+    else: box('ext', c - ET / 2, c + ET / 2, s0, b + ET / 2, 0, H, 'wall')
 
-fp = PLAN['footprint']
-area = sum(fp[i][0] * fp[(i + 1) % len(fp)][1] - fp[(i + 1) % len(fp)][0] * fp[i][1] for i in range(len(fp))) / 2
-for i in range(len(fp)):
-    ax, az = fp[i]; bx, bz = fp[(i + 1) % len(fp)]
-    L = math.hypot(bx - ax, bz - az)
-    dx, dz = (bx - ax) / L, (bz - az) / L
-    nx, nz = (dz, -dx) if area > 0 else (-dz, dx)  # outward normal
-    horiz = abs(dz) < 1e-6
-    bays = max(1, round(L / 3)); bw = L / bays
-    for k in range(bays):
-        s0, s1 = k * bw, (k + 1) * bw
-        mx, mz = ax + dx * (s0 + s1) / 2, az + dz * (s0 + s1) / 2
-        balcony = any(inside(mx + nx * 0.6, mz + nz * 0.6, r) for r in PLAN['balconies'])
-        core = any(inside(mx - nx * 0.6, mz - nz * 0.6, r) for r in PLAN['core'])
-        pier = 0.3
-        p0, p1 = s0 + pier, s1 - pier
-        def seg(a, b, y0, y1, m='wall'):
-            x0_, z0_ = ax + dx * a, az + dz * a
-            x1_, z1_ = ax + dx * b, az + dz * b
-            if horiz: box('ext', min(x0_, x1_), max(x0_, x1_), az - ET / 2 * nz * (1 if nz else 0) - ET / 2, az + ET / 2, y0, y1, m)
-            else: box('ext', ax - ET / 2, ax + ET / 2, min(z0_, z1_), max(z0_, z1_), y0, y1, m)
-        seg(s0, p0, 0, H); seg(p1, s1, 0, H)
-        x0_, z0_ = ax + dx * p0, az + dz * p0
-        x1_, z1_ = ax + dx * p1, az + dz * p1
-        lo = lambda a, b: (min(a, b), max(a, b))
-        if core:
-            seg(p0, p1, 0, H)
-        elif balcony:
-            seg(p0, p1, H - 0.25, H)
-            if horiz: pane(min(x0_, x1_), az, max(x0_, x1_), az, 0.0, H - 0.25, True)
-            else: pane(ax, min(z0_, z1_), ax, max(z0_, z1_), 0.0, H - 0.25, False)
-        else:
-            seg(p0, p1, 0, 0.1); seg(p0, p1, H - 0.35, H)
-            if horiz: pane(min(x0_, x1_), az, max(x0_, x1_), az, 0.1, H - 0.35, True)
-            else: pane(ax, min(z0_, z1_), ax, max(z0_, z1_), 0.1, H - 0.35, False)
+ext_wall(True, 0.0, 0.0, 15.36)                                         # north: solid
+ext_wall(False, 15.36, 0.0, 7.27)                                       # east: solid
+ext_wall(True, 7.27, 6.35, 15.36, [(7.22, 10.68), (12.53, 14.55)])      # living/dining onto the 13 m2 balcony
+ext_wall(False, 6.35, 6.85, 7.27)
+ext_wall(True, 6.85, 0.0, 6.35, [(4.27, 5.62)])                         # bedroom 2 onto the 3 m2 balcony
+ext_wall(False, 0.0, 0.0, 6.85, [(0.64, 3.0), (3.64, 6.64)])            # both bedrooms onto the 15 m2 west balcony
+
+# black panel radiators, low on solid walls (as filmed)
+for (x0, x1, z0, z1) in [(3.0, 4.0, 0.13, 0.2), (5.55, 5.6, 5.3, 6.3), (7.4, 8.6, 4.1, 4.17), (15.17, 15.24, 4.2, 5.0), (0.13, 0.2, 7.0, 7.0)][:4]:
+    box('radiator', x0, x1, z0, z1, 0.15, 0.75, 'radiator', 0.005)
 
 # balconies: slab, glass balustrade, timber-look fascia (as in the site photo on level 1)
 for r in PLAN['balconies']:
@@ -344,6 +330,14 @@ for r in PLAN['balconies']:
         if e[0] == 'z': box('rail', e[2], e[3], e[1] - 0.012, e[1] + 0.012, 0.0, 1.05, 'glass')
         else: box('rail', e[1] - 0.012, e[1] + 0.012, e[2], e[3], 0.0, 1.05, 'glass')
 box('fascia_w', -1.96 - 0.12, -1.96, 0.12, 6.85, -SLAB, 0.75, 'timber')
+# the balconies are covered by the slab of the floor above (white soffit with downlights, as filmed)
+for r in PLAN['balconies']:
+    x0, z0, x1, z1 = r
+    box('soffit', x0, x1, z0, z1, H, H + SLAB, 'soffit')
+# planter at the south end of the west balcony, drawn on the plan and seen in the footage
+box('planter', -1.97, 1.1, 6.87, 7.5, -SLAB, 0.62, 'white', 0.01)
+box('planter_soil', -1.9, 1.03, 6.94, 7.43, 0.55, 0.6, 'soil')
+
 
 # outside: the garden as drawn on the ground-floor sheet, seen from the windows
 def ground(name, x0, x1, z0, z1, m):
@@ -367,13 +361,6 @@ def block(x0, x1, z0, z1, floors, seed):
         box('nb_rail', x0 - 1.2, x1 + 1.2, z0 - 1.62, z0 - 1.58, y + fh - BASE, y + fh + 0.9 - BASE, 'glass') if k < floors - 1 else None
     box('nb_parapet', x0, x1, z0, z1, floors * fh - BASE, floors * fh + 0.9 - BASE, 'block')
 import random
-for i, (x0, x1, fl) in enumerate([(-34, -16, 4), (-12, 4, 3), (8, 24, 4), (28, 44, 3), (48, 62, 4)]):
-    block(x0, x1, 31.5 + (i % 2) * 1.5, 44, fl, i)
-for i, (z0, z1, fl) in enumerate([(-6, 8, 3), (-24, -10, 4)]):
-    block(-30, -14, z0, z1, fl, 10 + i); block(24, 40, z0, z1, fl, 20 + i)
-for x in range(-30, 60, 7):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.12, depth=3.0, location=(x, -28.2, 1.5))
-    bpy.context.active_object.data.materials.append(M['walnut'])
 
 plot = BP['site']['plot']
 me = bpy.data.meshes.new('garden'); bm = bmesh.new()
@@ -408,8 +395,24 @@ for i, (x, z) in enumerate(trees):
         a = k * 2.1 + i
         foliage((x + 0.5 * math.cos(a), -z + 0.5 * math.sin(a), h + 0.25 * math.sin(a * 2)), 0.8, (1, 1, 0.7), 2600, 'olive', 0.03, 0.09, i * 7 + k)
 
-for j, x in enumerate(range(-30, 60, 7)):
-    foliage((x, -28.2, 3.6), 1.6, (1, 1, 0.8), 3000, 'olive', 0.035, 0.1, 500 + j)
+for j, x in enumerate([-1.6, -0.6, 0.4]):
+    foliage((x, -7.18, BASE + 0.85), 0.35, (1.3, 0.7, 0.7), 260, 'leafdark', 0.05, 0.12, 900 + j)
+# the real view: frames from the site footage on large planes beyond the street (west and south)
+def plate(img, cx, cz, yaw_deg, width, y0):
+    im = bpy.data.images.load(img); ar = im.size[1] / im.size[0]
+    m = bpy.data.materials.new('plate_' + os.path.basename(img)); m.use_nodes = True
+    nt = m.node_tree; nt.nodes.clear()
+    o = nt.nodes.new('ShaderNodeOutputMaterial'); e = nt.nodes.new('ShaderNodeEmission'); t = nt.nodes.new('ShaderNodeTexImage'); t.image = im
+    e.inputs['Strength'].default_value = 1.0
+    nt.links.new(t.outputs['Color'], e.inputs['Color']); nt.links.new(e.outputs['Emission'], o.inputs['Surface'])
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(cx, -cz, y0 + width * ar / 2))
+    p = bpy.context.active_object; p.scale = (width, width * ar, 1)
+    p.rotation_euler = (math.radians(90), 0, math.radians(yaw_deg)); p.data.materials.append(m)
+    p.visible_shadow = False; p.visible_diffuse = False; p.visible_glossy = True
+    return p
+PLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plates')
+plate(f'{PLATES}/plate_street.jpg', -24.0, 6.0, 90, 46, -6.5)     # west, beyond the street (horizon of the frame at eye height)
+plate(f'{PLATES}/plate_street.jpg', 8.0, 31.0, 180, 52, -8.0)        # south, just beyond the road
 
 # ---------------------------------------------------------------- furniture (as on the furnished sheet)
 def sofa(x0, x1, zback, zfront, m='sage'):
@@ -480,13 +483,37 @@ def plant(x, z, h=1.3):
     foliage(P(x, z, 0.4 + h * 0.75), 0.38, (1, 1, 1.4), 170, 'leafdark', 0.11, 0.24, 3)
 
 # living (sofa back to the balcony glazing, armchairs either side, low table), as drawn
-box('rug', 6.9, 10.0, 4.9, 6.6, 0.0, 0.012, 'rug')
-sofa(7.3, 9.6, 7.05, 6.15)
-armchair(6.95, 5.6, -1); armchair(9.95, 5.6, -1)
-table(7.9, 9.0, 5.2, 5.8, 0.38, top='walnut', leg='walnut')
-box('tv_unit', 7.2, 9.7, 4.12, 4.55, 0.0, 0.5, 'walnut', 0.01)
-box('tv', 7.8, 9.1, 4.15, 4.2, 0.95, 1.7, 'tv')
-lamp(10.2, 6.8, 0.0); plant(6.7, 6.9)
+ASSETS = os.environ.get('NIMFON_ASSETS') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets')
+def glb(name, cx, cz, yaw, width=None, height=None):
+    """Import a glTF model (Khronos sample assets, CC-BY/CC0), fit it to a width or height, stand it on the floor."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=f'{ASSETS}/{name}.glb')
+    new = [o for o in bpy.data.objects if o not in before]
+    root = bpy.data.objects.new(name, None); scene.collection.objects.link(root)
+    for o in new:
+        if o.parent is None: o.parent = root
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ Vector(c) for o in new if o.type == 'MESH' for c in o.bound_box]
+    mn = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    mx = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    k = (width / (mx.x - mn.x)) if width else (height / (mx.z - mn.z)) if height else 1.0
+    for o in new:
+        if o.parent is root: o.location -= Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))
+    root.scale = (k, k, k); root.rotation_euler = (0, 0, math.radians(yaw)); root.location = P(cx, cz, 0.0)
+    return root
+
+# living, as drawn: sofa with its back to the balcony glazing, an armchair either side of a low table, TV on the core wall
+box('rug', 6.9, 9.9, 4.85, 6.55, 0.0, 0.012, 'rug')
+glb('GlamVelvetSofa', 8.15, 6.62, 180, width=2.2)
+for _c in (glb('SheenChair', 6.55, 5.55, 90, width=0.8), glb('SheenChair', 9.8, 5.55, -90, width=0.8)):
+    for o in _c.children_recursive:
+        if o.type == 'MESH' and o.data.materials and 'fabric' in (o.data.materials[0].name.lower() + 'fabric'):
+            for i, m_ in enumerate(o.data.materials):
+                if m_ and ('wood' not in m_.name.lower() and 'leg' not in m_.name.lower() and 'metal' not in m_.name.lower()): o.data.materials[i] = M['cream']
+table(7.6, 8.7, 5.25, 5.85, 0.38, top='walnut', leg='walnut')
+box('tv_unit', 7.2, 9.3, 4.12, 4.5, 0.0, 0.5, 'walnut', 0.01)
+box('tv', 7.6, 8.9, 4.15, 4.2, 0.95, 1.7, 'tv')
+glb('DiffuseTransmissionPlant', 6.15, 6.85, 20, height=1.1)
 # dining (6 seats) + sideboard on the east wall, kitchen open to it
 table(12.2, 13.9, 5.55, 6.55, 0.75)
 for x in (12.55, 13.05, 13.55):
@@ -515,14 +542,14 @@ bed(1.75, 6.75, 0.9, 2.0, -1, 'sage'); bed(3.65, 6.75, 0.9, 2.0, -1, 'sage')
 box('nightstand2', 2.48, 2.92, 6.3, 6.7, 0.0, 0.5, 'walnut', 0.01); lamp(2.7, 6.5, 0.5)
 box('wardrobe2', 0.3, 4.6, 3.55, 4.15, 0.0, 2.4, 'kitchen', 0.005)
 # bath: vanity + mirror, shower with glass screen, wc
-box('vanity', 4.85, 6.0, 0.2, 0.7, 0.45, 0.85, 'walnut', 0.01)
-box('basin', 5.15, 5.7, 0.28, 0.62, 0.85, 0.95, 'ceramic', 0.02)
-box('mirror', 5.0, 5.85, 0.17, 0.19, 1.1, 1.9, 'mirror')
-box('shower_tray', 5.9, 6.75, 1.25, 2.2, 0.0, 0.04, 'stone')
-box('shower_glass', 5.88, 5.9, 1.25, 2.2, 0.04, 2.1, 'glass')
-box('wc', 4.85, 5.4, 1.6, 2.1, 0.0, 0.42, 'ceramic', 0.08)
+box('vanity', 4.85, 5.85, 0.2, 0.7, 0.45, 0.85, 'walnut', 0.01)
+box('basin', 5.1, 5.6, 0.28, 0.62, 0.85, 0.95, 'ceramic', 0.02)
+box('mirror', 4.95, 5.75, 0.17, 0.19, 1.1, 1.9, 'mirror')
+box('shower_tray', 5.95, 6.75, 0.15, 1.15, 0.0, 0.04, 'stone')
+box('shower_glass', 5.93, 5.95, 0.15, 1.15, 0.04, 2.1, 'glass')
+box('wc', 6.25, 6.75, 1.4, 1.9, 0.0, 0.42, 'ceramic', 0.08)
 box('bath_wall_tile', 4.75, 6.75, 0.15, 0.17, 0.0, 2.4, 'bathtile')
-box('shower_wall_tile', 6.73, 6.75, 0.15, 2.2, 0.0, 2.4, 'bathtile')
+box('shower_wall_tile', 6.73, 6.75, 0.15, 2.25, 0.0, 2.4, 'bathtile')
 # wc room
 box('wc2', 11.8, 12.3, 2.85, 3.35, 0.0, 0.42, 'ceramic', 0.08)
 box('basin2', 10.5, 10.95, 2.9, 3.3, 0.8, 0.9, 'ceramic', 0.02)
@@ -536,39 +563,59 @@ try:
     sky.sky_type = 'NISHITA'
 except Exception:
     pass
-for k, v in (('sun_elevation', math.radians(38)), ('sun_rotation', math.radians(200)), ('altitude', 50.0), ('air_density', 1.0), ('dust_density', 0.6)):
+# blue hour, as in the footage: sun just below the western horizon, interior downlights on
+for k, v in (('sun_elevation', math.radians(-1.5)), ('sun_rotation', math.radians(250)), ('altitude', 50.0), ('air_density', 1.2), ('dust_density', 1.0)):
     if hasattr(sky, k): setattr(sky, k, v)
 if hasattr(sky, 'sun_disc'): sky.sun_disc = False
 nt.links.new(sky.outputs['Color'], bg.inputs['Color'])
-bg.inputs['Strength'].default_value = 0.35
-sun = bpy.data.lights.new('Sun', 'SUN'); sun.energy = 3.5; sun.angle = math.radians(1.2); sun.color = (1.0, 0.96, 0.9)
-so = bpy.data.objects.new('Sun', sun); scene.collection.objects.link(so)
-so.rotation_euler = (math.radians(56), 0, math.radians(35))
-# soft fill from the ceiling in each room (like recessed downlights at low output)
+bg.inputs['Strength'].default_value = arg('--sky', 6.0, cast=float)
+DL = mat('Downlight', (1, 1, 1), 0.3, emit=(1.0, 0.78, 0.55), emit_str=40.0)
+def downlight(x, z, y=H, w=60):
+    l = bpy.data.lights.new('downlight', 'SPOT'); l.energy = w; l.color = (1.0, 0.8, 0.6)
+    l.spot_size = math.radians(110); l.spot_blend = 0.6; l.shadow_soft_size = 0.04
+    o = bpy.data.objects.new('downlight', l); o.location = P(x, z, y - 0.03); scene.collection.objects.link(o)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.045, depth=0.01, location=P(x, z, y - 0.004))
+    bpy.context.active_object.data.materials.append(DL)
+def grid(x0, x1, z0, z1, step=1.5, y=H, w=60):
+    nx = max(1, round((x1 - x0) / step)); nz = max(1, round((z1 - z0) / step))
+    for i in range(nx):
+        for j in range(nz):
+            downlight(x0 + (i + 0.5) * (x1 - x0) / nx, z0 + (j + 0.5) * (z1 - z0) / nz, y, w)
+grid(0.12, 4.69, 0.12, 3.46); grid(0.12, 5.66, 3.46, 6.85)
+grid(4.69, 6.81, 0.12, 2.31, 1.2, w=40); grid(4.69, 6.81, 2.31, 3.98, 1.0, 2.42, 40)
+grid(5.66, 12.0, 4.04, 7.27, 1.6); grid(12.7, 15.24, 1.45, 4.04, 1.3); grid(10.39, 12.59, 2.77, 4.04, 2.0, w=30)
+for r in PLAN['balconies']:
+    x0, z0, x1, z1 = r
+    grid(x0, x1, z0, z1, 2.2, H, 30)
+# faint bounce so corners are not black
 for r in rooms:
     x0, z0, x1, z1 = r['rect']
     if (x1 - x0) * (z1 - z0) < 1.5: continue
-    l = bpy.data.lights.new('fill', 'AREA'); l.shape = 'RECTANGLE'; l.size = (x1 - x0) * 0.6; l.size_y = (z1 - z0) * 0.6
-    l.energy = 7 * (x1 - x0) * (z1 - z0); l.color = (1.0, 0.95, 0.89)
-    o = bpy.data.objects.new('fill', l); o.location = P((x0 + x1) / 2, (z0 + z1) / 2, H - 0.02); scene.collection.objects.link(o)
+    l = bpy.data.lights.new('fill', 'AREA'); l.shape = 'RECTANGLE'; l.size = (x1 - x0) * 0.8; l.size_y = (z1 - z0) * 0.8
+    l.energy = 1.2 * (x1 - x0) * (z1 - z0); l.color = (1.0, 0.85, 0.7)
+    o = bpy.data.objects.new('fill', l); o.location = P((x0 + x1) / 2, (z0 + z1) / 2, 0.05); o.rotation_euler = (math.pi, 0, 0); scene.collection.objects.link(o)
+    o.visible_camera = False
 
 # ---------------------------------------------------------------- camera: one slow move per room, joined with dissolves later
 SHOTS = [  # start pos, end pos, start look, end look (plan x, z); eye height 1.6 m
-    ((7.0, 4.5), (8.3, 4.6), (12.5, 7.3), (11.5, 7.7)),     # living + dining from the entrance
-    ((12.8, 4.6), (11.7, 4.75), (7.0, 6.8), (6.8, 6.0)),    # living room, towards the sofa
-    ((11.0, 6.9), (11.7, 6.6), (14.8, 2.3), (14.6, 3.1)),   # dining and kitchen
-    ((10.0, 5.6), (10.0, 6.7), (10.6, 12.0), (9.4, 12.0)),  # out to the south balcony and garden
-    ((4.35, 3.15), (4.05, 2.95), (0.6, 0.5), (0.3, 1.7)),   # bedroom 1
-    ((5.6, 2.7), (5.6, 2.4), (5.2, 0.2), (6.3, 0.9)),       # bathroom from its door
-    ((5.3, 4.0), (5.1, 4.45), (1.0, 6.5), (1.0, 5.4)),      # bedroom 2
+    ((10.1, 4.45), (9.2, 4.6), (8.6, 7.3), (6.6, 7.0)),       # living room from the front door
+    ((6.2, 4.8), (7.2, 5.0), (14.5, 6.2), (14.6, 3.2)),       # across the living room to dining and kitchen
+    ((11.0, 6.9), (11.7, 6.6), (14.8, 2.3), (14.6, 3.1)),     # dining and kitchen
+    ((9.0, 5.7), (9.0, 6.85), (9.7, 14.0), (8.3, 14.0)),      # out through the slider to the south balcony
+    ((4.4, 3.2), (4.1, 2.95), (0.0, 2.2), (0.2, 0.9)),        # bedroom 1, towards the west slider
+    ((5.1, 3.1), (5.1, 2.7), (5.2, 0.2), (5.7, 0.3)),        # bathroom from its door
+    ((4.9, 3.95), (4.5, 4.45), (0.4, 6.3), (0.3, 5.2)),        # bedroom 2
 ]
 FPS = arg('--fps', 12, cast=int)
 SHOT_S = arg('--shot-seconds', 5.0, cast=float)
 N = int(round(FPS * SHOT_S))
 frames_total = N * len(SHOTS) - 1
 cam_d = bpy.data.cameras.new('Camera'); cam_d.lens = 20; cam_d.sensor_width = 36; cam_d.clip_start = 0.05; cam_d.clip_end = 10000
+cam_d.dof.use_dof = True; cam_d.dof.aperture_fstop = 4.0; cam_d.dof.focus_object = None
+cam_d.lens = 22
 cam = bpy.data.objects.new('Camera', cam_d); scene.collection.objects.link(cam); scene.camera = cam
 target = bpy.data.objects.new('Target', None); scene.collection.objects.link(target)
+cam_d.dof.focus_object = target
 tc = cam.constraints.new('TRACK_TO'); tc.target = target; tc.track_axis = 'TRACK_NEGATIVE_Z'; tc.up_axis = 'UP_Y'
 def lerp(a, b, t): return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 for k, (p0, p1, q0, q1) in enumerate(SHOTS):
