@@ -6,6 +6,7 @@ is the single source of geometry).
 
 ## Level 1 apartment (`blender/level1`)
 
+- `nimfon17-level1-walkthrough.mp4` — 30 s walkthrough: living, dining/kitchen, south balcony view, both bedrooms, bathroom.
 - `nimfon17_level1.blend` — the furnished Level 1 flat (textures packed, opens in Blender 4.2+ / 5.x).
 - `build_l1.py` — rebuilds that scene from `blueprint.json`: walls and door openings, glazing, balconies with the
   timber-look fronts from the site photo, the garden trees as drawn, furniture laid out as on the furnished plan
@@ -19,4 +20,4 @@ NIMFON_SITE=../real-estate-3d python build_l1.py --samples 32 --res 1280 720 --s
 ```
 
 Rule for every model here: nothing that isn't in the drawings or the site photo. Furniture is the only
-addition (the flats are unfurnished). Finishes are indicative until matched to the site footage.
+addition (the flats are unfurnished). Level 1 finishes follow the site footage (greige large-format porcelain floors, light oak doors and frames, grey balcony tiles, the street and white blocks across it). The bathroom tiles are indicative: the footage shows it before tiling.

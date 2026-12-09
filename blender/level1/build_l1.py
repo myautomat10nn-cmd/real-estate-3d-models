@@ -119,7 +119,37 @@ def noise_mat(name, c1, c2, scale=6.0, rough=0.5):
     p.inputs['Roughness'].default_value = rough
     return m
 
+def tile_mat(name, c1, c2, grout, w, h, rough=0.3):
+    """Large-format porcelain: brick pattern in world space, slight tone variation per tile."""
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    nt = m.node_tree; p = nt.nodes['Principled BSDF']
+    g = nt.nodes.new('ShaderNodeNewGeometry')
+    mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1.0 / w, 1.0 / h, 1.0)
+    nt.links.new(g.outputs['Position'], mp.inputs['Vector'])
+    br = nt.nodes.new('ShaderNodeTexBrick'); br.offset = 0.5; br.squash = 1.0
+    br.inputs['Scale'].default_value = 1.0; br.inputs['Brick Width'].default_value = 1.0; br.inputs['Row Height'].default_value = 1.0
+    br.inputs['Mortar Size'].default_value = 0.003 / min(w, h); br.inputs['Mortar Smooth'].default_value = 0.2
+    br.inputs['Color1'].default_value = (*c1, 1); br.inputs['Color2'].default_value = (*c2, 1); br.inputs['Mortar'].default_value = (*grout, 1)
+    nt.links.new(mp.outputs['Vector'], br.inputs['Vector'])
+    n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 3.0; n.inputs['Detail'].default_value = 6
+    nt.links.new(g.outputs['Position'], n.inputs['Vector'])
+    mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'OVERLAY'; mix.inputs['Factor'].default_value = 0.12
+    nt.links.new(br.outputs['Color'], mix.inputs['A']); nt.links.new(n.outputs['Color'], mix.inputs['B'])
+    nt.links.new(mix.outputs['Result'], p.inputs['Base Color'])
+    rr = nt.nodes.new('ShaderNodeMapRange'); rr.inputs['To Min'].default_value = rough; rr.inputs['To Max'].default_value = 0.8
+    nt.links.new(br.outputs['Fac'], rr.inputs['Value']); nt.links.new(rr.outputs['Result'], p.inputs['Roughness'])
+    bump = nt.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.3; bump.invert = True
+    nt.links.new(br.outputs['Fac'], bump.inputs['Height']); nt.links.new(bump.outputs['Normal'], p.inputs['Normal'])
+    return m
+
 M = {
+    'greige': tile_mat('Greige porcelain 60x120', srgb('#9a9083'), srgb('#948a7d'), srgb('#82796d'), 1.2, 0.6, 0.28),
+    'bathtile': tile_mat('Grey porcelain 60x120 (indicative)', srgb('#8d8d8b'), srgb('#878785'), srgb('#7a7a78'), 0.6, 1.2, 0.3),
+    'baltile': tile_mat('Balcony tile', srgb('#9c9a96'), srgb('#96948f'), srgb('#85837e'), 0.6, 0.6, 0.6),
+    'doorwood': mat('Light oak veneer (doors)', srgb('#c3a274'), 0.45),
+    'asphalt': noise_mat('Asphalt', srgb('#4a4a4b'), srgb('#555556'), 30, 0.9),
+    'block': mat('Neighbouring block render', srgb('#e8e5df'), 0.85),
+    'blockglass': mat('Neighbour glazing', srgb('#3a4148'), 0.1, 0.3),
     'oak': tex_mat('Oak', f'{ROOT}/public/tex/hardwood2_diffuse.jpg', 0.8, f'{ROOT}/public/tex/hardwood2_roughness.jpg', f'{ROOT}/public/tex/hardwood2_bump.jpg', tint=(1.0, 0.86, 0.7)),
     'tile': noise_mat('Stone tile', srgb('#d8d3ca'), srgb('#c7c1b6'), 3.0, 0.35),
     'wall': mat('Plaster', srgb('#f1eee8'), 0.92),
@@ -189,7 +219,7 @@ def sphere(name, x, z, y, r, m, sz=(1, 1, 1)):
     ob.data.materials.append(M[m]); bpy.ops.object.shade_smooth()
     return ob
 
-def wall(x0, z0, x1, z1, doors=(), t=WT, m='wall', h=H):
+def wall(x0, z0, x1, z1, doors=(), t=WT, m='wall', h=H, leaves=True, side=-1, hinge=0):
     """Wall along a plan line with door openings (centre along the wall, width). Lintel above 2.1 m."""
     horiz = abs(z1 - z0) < 1e-6
     a, b = (x0, x1) if horiz else (z0, z1)
@@ -200,6 +230,22 @@ def wall(x0, z0, x1, z1, doors=(), t=WT, m='wall', h=H):
     for c0, c1 in cuts:
         segs.append((s, c0, 0, h)); segs.append((c0, c1, 2.1, h)); s = c1
     segs.append((s, b + t / 2, 0, h))
+    for c0, c1 in cuts:
+        cw, ft = 0.06, t + 0.03
+        if horiz:
+            for a_, b_ in ((c0 - cw, c0), (c1, c1 + cw)): box('door_frame', a_, b_, z0 - ft / 2, z0 + ft / 2, 0, 2.1 + cw, 'doorwood')
+            box('door_frame', c0, c1, z0 - ft / 2, z0 + ft / 2, 2.1, 2.1 + cw, 'doorwood')
+            if leaves:
+                hx = c0 if hinge == 0 else c1 - 0.04
+                zz = (z0 - t / 2 - (c1 - c0), z0 - t / 2) if side < 0 else (z0 + t / 2, z0 + t / 2 + (c1 - c0))
+                box('door_leaf', hx, hx + 0.04, zz[0], zz[1], 0.01, 2.08, 'doorwood')
+        else:
+            for a_, b_ in ((c0 - cw, c0), (c1, c1 + cw)): box('door_frame', x0 - ft / 2, x0 + ft / 2, a_, b_, 0, 2.1 + cw, 'doorwood')
+            box('door_frame', x0 - ft / 2, x0 + ft / 2, c0, c1, 2.1, 2.1 + cw, 'doorwood')
+            if leaves:
+                hz = c0 if hinge == 0 else c1 - 0.04
+                xx = (x0 - t / 2 - (c1 - c0), x0 - t / 2) if side < 0 else (x0 + t / 2, x0 + t / 2 + (c1 - c0))
+                box('door_leaf', xx[0], xx[1], hz, hz + 0.04, 0.01, 2.08, 'doorwood')
     for s0, s1, y0, y1 in segs:
         if s1 - s0 < 0.01: continue
         if horiz: box('wall', s0, s1, z0 - t / 2, z0 + t / 2, y0, y1, m)
@@ -209,7 +255,7 @@ def wall(x0, z0, x1, z1, doors=(), t=WT, m='wall', h=H):
 rooms = PLAN['units'][0]['rooms']
 for r in rooms:
     x0, z0, x1, z1 = r['rect']
-    floor_m = 'tile' if r['type'] in ('bath', 'kitchen') else 'oak'
+    floor_m = 'greige'  # same large greige porcelain throughout, as filmed
     box(f"floor_{r['type']}", x0, x1, z0, z1, -0.02, 0.0, floor_m)
 # slab under everything + ceiling over the flat
 fx = [p[0] for p in PLAN['footprint']]; fz = [p[1] for p in PLAN['footprint']]
@@ -219,13 +265,13 @@ for c in PLAN['core']:
     box('core', c[0], c[2], c[1], c[3], 0, H, 'wall')
 
 # interior walls (door positions read off the furnished first-floor sheet)
-wall(4.69, 0.12, 4.69, 3.46, doors=[(2.9, 0.8)])          # bedroom 1 | bath + hall
+wall(4.69, 0.12, 4.69, 3.46, doors=[(2.9, 0.8)], hinge=1)          # bedroom 1 | bath + hall
 wall(0.12, 3.46, 5.66, 3.46)                               # bedroom 1 | bedroom 2
-wall(4.69, 2.31, 6.81, 2.31, doors=[(5.6, 0.75)])         # bath | hall
+wall(4.69, 2.31, 6.81, 2.31, doors=[(5.6, 0.75)], side=1, hinge=1)         # bath | hall
 wall(5.66, 3.46, 5.66, 6.85, doors=[(3.95, 0.8)])         # bedroom 2 | hall
-wall(6.35, 3.46, 6.35, 6.85, doors=[(4.55, 0.9)])         # hall | living
+wall(6.35, 3.46, 6.35, 6.85, doors=[(4.55, 0.9)], leaves=False)         # hall | living
 wall(6.35, 3.46, 6.81, 3.46)
-wall(6.81, 4.04, 10.39, 4.04, doors=[(8.7, 1.0)])         # stair landing | living (front door)
+wall(6.81, 4.04, 10.39, 4.04, doors=[(8.7, 1.0)], leaves=False)         # stair landing | living (front door)
 wall(10.39, 4.04, 12.7, 4.04, doors=[(11.4, 0.75)])       # wc | living
 wall(10.39, 2.77, 10.39, 4.04); wall(10.39, 2.77, 12.59, 2.77); wall(12.7, 1.45, 12.7, 4.04)
 wall(12.7, 1.45, 15.24, 1.45)                              # kitchen | lightwell (kitchen opens to dining)
@@ -289,7 +335,7 @@ for i in range(len(fp)):
 for r in PLAN['balconies']:
     x0, z0, x1, z1 = r
     box('balcony', x0, x1, z0, z1, -SLAB, 0.0, 'slab')
-    box('balcony_deck', x0, x1, z0, z1, -0.01, 0.0, 'tile')
+    box('balcony_deck', x0, x1, z0, z1, -0.01, 0.0, 'baltile')
     edges = []
     if x1 <= 0.01: edges = [('x', x0, z0, z1), ('z', z0, x0, x1), ('z', z1, x0, x1)]
     else: edges = [('z', z1, x0, x1), ('x', x0, z0, z1) if x0 < 4.3 else None, ('x', x1, z0, z1)]
@@ -308,6 +354,27 @@ def ground(name, x0, x1, z0, z1, m):
 ground('far', -3000, 3000, -3000, 3000, 'earth')
 ground('street', -80, 90, -40, 60, 'paving')
 bpy.data.objects['street'].location.z = 0.005
+ground('road', -80, 90, 19.8, 26.8, 'asphalt'); bpy.data.objects['road'].location.z = 0.01
+def block(x0, x1, z0, z1, floors, seed):
+    rnd = random.Random(seed); fh = 3.1
+    for k in range(floors):
+        y = k * fh
+        box('nb_slab', x0 - 1.2, x1 + 1.2, z0 - 1.6, z1, y + fh - 0.25 - BASE, y + fh - BASE, 'block') if k < floors - 1 else None
+        box('nb_wall', x0, x1, z0, z1, y - BASE, y + fh - BASE, 'block')
+        for wx in range(int((x1 - x0) // 3.2)):
+            gx = x0 + 0.6 + wx * 3.2
+            box('nb_win', gx, gx + 2.2, z0 - 0.02, z0, y + 0.1 - BASE, y + 2.4 - BASE, 'blockglass')
+        box('nb_rail', x0 - 1.2, x1 + 1.2, z0 - 1.62, z0 - 1.58, y + fh - BASE, y + fh + 0.9 - BASE, 'glass') if k < floors - 1 else None
+    box('nb_parapet', x0, x1, z0, z1, floors * fh - BASE, floors * fh + 0.9 - BASE, 'block')
+import random
+for i, (x0, x1, fl) in enumerate([(-34, -16, 4), (-12, 4, 3), (8, 24, 4), (28, 44, 3), (48, 62, 4)]):
+    block(x0, x1, 31.5 + (i % 2) * 1.5, 44, fl, i)
+for i, (z0, z1, fl) in enumerate([(-6, 8, 3), (-24, -10, 4)]):
+    block(-30, -14, z0, z1, fl, 10 + i); block(24, 40, z0, z1, fl, 20 + i)
+for x in range(-30, 60, 7):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.12, depth=3.0, location=(x, -28.2, 1.5))
+    bpy.context.active_object.data.materials.append(M['walnut'])
+
 plot = BP['site']['plot']
 me = bpy.data.meshes.new('garden'); bm = bmesh.new()
 vs = [bm.verts.new((x, -z, 0.01)) for x, z in plot]; bm.faces.new(vs); bm.to_mesh(me); bm.free()
@@ -340,6 +407,9 @@ for i, (x, z) in enumerate(trees):
     for k in range(3):
         a = k * 2.1 + i
         foliage((x + 0.5 * math.cos(a), -z + 0.5 * math.sin(a), h + 0.25 * math.sin(a * 2)), 0.8, (1, 1, 0.7), 2600, 'olive', 0.03, 0.09, i * 7 + k)
+
+for j, x in enumerate(range(-30, 60, 7)):
+    foliage((x, -28.2, 3.6), 1.6, (1, 1, 0.8), 3000, 'olive', 0.035, 0.1, 500 + j)
 
 # ---------------------------------------------------------------- furniture (as on the furnished sheet)
 def sofa(x0, x1, zback, zfront, m='sage'):
@@ -451,7 +521,8 @@ box('mirror', 5.0, 5.85, 0.17, 0.19, 1.1, 1.9, 'mirror')
 box('shower_tray', 5.9, 6.75, 1.25, 2.2, 0.0, 0.04, 'stone')
 box('shower_glass', 5.88, 5.9, 1.25, 2.2, 0.04, 2.1, 'glass')
 box('wc', 4.85, 5.4, 1.6, 2.1, 0.0, 0.42, 'ceramic', 0.08)
-box('bath_wall_tile', 4.75, 6.75, 0.15, 0.17, 0.0, 2.4, 'stone')
+box('bath_wall_tile', 4.75, 6.75, 0.15, 0.17, 0.0, 2.4, 'bathtile')
+box('shower_wall_tile', 6.73, 6.75, 0.15, 2.2, 0.0, 2.4, 'bathtile')
 # wc room
 box('wc2', 11.8, 12.3, 2.85, 3.35, 0.0, 0.42, 'ceramic', 0.08)
 box('basin2', 10.5, 10.95, 2.9, 3.3, 0.8, 0.9, 'ceramic', 0.02)
