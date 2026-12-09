@@ -181,6 +181,10 @@ M = {
     'earth': noise_mat('Distant ground', srgb('#a39b8d'), srgb('#8f887b'), 0.05, 0.9),
     'paving': noise_mat('Paving', srgb('#b9b1a3'), srgb('#a9a194'), 4, 0.8),
     'tv': mat('TV', (0.01, 0.01, 0.012), 0.15),
+    'chrome': mat('Chrome', (0.85, 0.85, 0.86), 0.1, 1.0),
+    'steel': mat('Brushed stainless', srgb('#b4b6b8'), 0.3, 1.0),
+    'headfab': noise_mat('Upholstery', srgb('#a89f93'), srgb('#9d9488'), 160, 0.95),
+    'sheet': noise_mat('Cotton sheet', srgb('#f1ede6'), srgb('#e6e1d8'), 220, 0.9),
     'shutter': mat('Shutter box', srgb('#2b2c2e'), 0.5, 0.3),
     'radiator': mat('Black radiator', srgb('#1b1b1c'), 0.35, 0.2),
     'soffit': mat('Balcony soffit', srgb('#e9e7e2'), 0.85),
@@ -414,8 +418,55 @@ def plate(img, cx, cz, yaw_deg, width, y0):
     p.visible_shadow = False; p.visible_diffuse = False; p.visible_glossy = True
     return p
 PLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plates')
-plate(f'{PLATES}/plate_street.jpg', -24.0, 6.0, 90, 46, -7.5)     # west, beyond the street (horizon of the frame at eye height)
-plate(f'{PLATES}/plate_street.jpg', 8.0, 31.0, 180, 52, -8.0)        # south, just beyond the road
+# real 3D surroundings seen in the footage: white 3-4 storey blocks with balconies, street trees, parked vans, a hill
+M['winlit'] = mat('Lit window', srgb('#ffd9a0'), 0.3, emit=srgb('#ffc880'), emit_str=3.0)
+M['van'] = mat('Parked van', srgb('#e6e8ea'), 0.4)
+def wrap_group(fn, pivot, deg):
+    before = set(scene.objects); fn()
+    new = [o for o in scene.objects if o not in before]
+    em = bpy.data.objects.new('grp', None); scene.collection.objects.link(em); em.location = (pivot[0], -pivot[1], 0)
+    bpy.context.view_layer.update()
+    for o in new:
+        o.parent = em
+        o.matrix_parent_inverse = em.matrix_world.inverted()
+    em.rotation_euler = (0, 0, math.radians(deg))
+def street_row(specs, seed):
+    rnd = random.Random(seed)
+    for (x0, x1, z0, z1, fl) in specs:
+        block(x0, x1, z0, z1, fl, seed + int(x0))
+        for k in range(fl):
+            for wx in range(int((x1 - x0) // 3.2)):
+                if rnd.random() < 0.08:
+                    gx = x0 + 0.6 + wx * 3.2
+                    box('nb_lit', gx + 0.1, gx + 2.1, z0 - 0.03, z0 - 0.01, k * 3.1 + 0.2 - BASE, k * 3.1 + 2.3 - BASE, 'winlit')
+        for tx in [x0 + 2, (x0 + x1) / 2, x1 - 2]:
+            h = 3.2
+            bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.12, depth=h, location=(tx, -(z0 - 6.5), h / 2))
+            bpy.context.active_object.data.materials.append(M['walnut'])
+            foliage((tx, -(z0 - 6.5), h + 1.3), 2.2, (1, 1, 0.8), 1600, 'olive', 0.09, 0.26, int(tx * 10) + seed)
+street_row([(-45, -22, 50, 62, 3), (-8, 12, 54, 66, 4), (34, 52, 50, 62, 3), (70, 95, 54, 66, 4)], 11)
+def west_row():
+    street_row([(-10, 12, 50, 62, 3), (34, 56, 54, 66, 4), (-50, -25, 52, 64, 3), (76, 100, 52, 64, 4)], 23)
+wrap_group(west_row, (0, 0), -90)
+ground('west_road', -27.5, -20.0, -80, 90, 'asphalt'); bpy.data.objects['west_road'].location.z = 0.01
+for (vx, vz, ax) in [(10.0, 22.2, 0), (-1.0, 21.8, 0), (-24.2, 4.0, 1), (-24.0, 15.0, 1)]:
+    lx, lz = (5.2, 2.0) if not ax else (2.0, 5.2)
+    box('van', vx, vx + lx, vz, vz + lz, 0.35 - BASE, 2.3 - BASE, 'van', 0.15)
+    box('van_glass', vx + 0.1, vx + lx - 0.1, vz + 0.05, vz + lz - 0.05, 1.5 - BASE, 1.9 - BASE, 'blockglass')
+hm = mat('Hill haze', srgb('#4d5a6e'), 1.0)
+hme = bpy.data.meshes.new('hill'); hb = bmesh.new()
+N = 60; top = []
+for i in range(N + 1):
+    ang = math.radians(-40 + 150 * i / N)
+    prof = 190 + 55 * math.sin(i * 0.37) + 35 * math.sin(i * 0.91 + 1) + (130 * math.sin((i - 30) / 22 * math.pi) if 30 < i < 52 else 0)
+    R = 1500
+    x = 8 + R * math.cos(ang); z = 8 + R * math.sin(ang)
+    top.append((hb.verts.new((x, -z, prof)), hb.verts.new((x, -z, -5))))
+for i in range(N):
+    hb.faces.new((top[i][1], top[i + 1][1], top[i + 1][0], top[i][0]))
+hb.to_mesh(hme); hb.free()
+ho = bpy.data.objects.new('hill', hme); ho.data.materials.append(hm); scene.collection.objects.link(ho)
+ho.visible_shadow = False
 
 # ---------------------------------------------------------------- furniture (as on the furnished sheet)
 def sofa(x0, x1, zback, zfront, m='sage'):
@@ -466,20 +517,62 @@ def dining_chair_x(cx, cz, face):
         for zz in (cz - 0.2, cz + 0.18):
             box('dchair_leg', ax, ax + 0.02, zz, zz + 0.02, 0, 0.44, 'black')
 
+WRINKLE = bpy.data.textures.new('wrinkle', 'CLOUDS'); WRINKLE.noise_scale = 0.28; WRINKLE.noise_depth = 2
+def soft(name, x0, x1, z0, z1, y0, y1, m, bevel=0.05, subs=2, wrinkle=0.0, rot=0.0):
+    """Upholstered / padded volume: bevelled box, subdivided, optionally with soft wrinkles."""
+    ob = box(name, x0, x1, z0, z1, y0, y1, m)
+    bpy.context.view_layer.objects.active = ob; ob.select_set(True)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True); ob.select_set(False)
+    md = ob.modifiers.new('bev', 'BEVEL'); md.width = bevel; md.segments = 5; md.limit_method = 'NONE'
+    sm = ob.modifiers.new('sub', 'SUBSURF'); sm.levels = subs; sm.render_levels = subs + 1
+    if wrinkle:
+        d = ob.modifiers.new('wr', 'DISPLACE'); d.texture = WRINKLE; d.texture_coords = 'GLOBAL'; d.strength = wrinkle; d.mid_level = 0.5
+    for f in ob.data.polygons: f.use_smooth = True
+    if rot: ob.rotation_euler.z = rot
+    return ob
+
+def lathe(name, pts, x, z, y, m, subs=1, steps=56, scale=1.0):
+    """Turned object (basin, bowl): profile points (radius, height) spun around the vertical axis."""
+    me = bpy.data.meshes.new(name); bm = bmesh.new()
+    vs = [bm.verts.new((r * scale, 0, h * scale)) for r, h in pts]
+    es = [bm.edges.new((vs[i], vs[i + 1])) for i in range(len(vs) - 1)]
+    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 0, 1), angle=2 * math.pi, steps=steps, use_merge=True)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(name, me); ob.location = P(x, z, y); ob.data.materials.append(M[m]); scene.collection.objects.link(ob)
+    for f in me.polygons: f.use_smooth = True
+    if subs: ob.modifiers.new('sub', 'SUBSURF').levels = subs
+    return ob
+
+def tube(name, pts_xyz, r, m):
+    """Pipe along a smooth path (taps). Points are plan-space (x, z, height)."""
+    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = 4; cu.resolution_u = 12
+    sp = cu.splines.new('BEZIER'); sp.bezier_points.add(len(pts_xyz) - 1)
+    for bp, (x, z, h) in zip(sp.bezier_points, pts_xyz):
+        v = P(x, z, h); bp.co = v; bp.handle_left_type = bp.handle_right_type = 'AUTO'
+    ob = bpy.data.objects.new(name, cu); ob.data.materials.append(M[m]); scene.collection.objects.link(ob)
+    return ob
+
 def bed(cx, zhead, w, l, face=1, m='linen'):
+    """Platform bed with upholstered headboard, padded mattress, duvet with soft wrinkles, folded sheet and pillows."""
     zf = zhead + l * face
     zb, ze = min(zhead, zf), max(zhead, zf)
-    box('bed_base', cx - w / 2, cx + w / 2, zb, ze, 0.05, 0.35, 'oakfurn', 0.02)
-    box('mattress', cx - w / 2 + 0.03, cx + w / 2 - 0.03, zb + 0.02, ze - 0.02, 0.35, 0.55, 'cream', 0.05)
-    dz = (zhead + 0.55 * face, zf)
-    box('duvet', cx - w / 2 + 0.01, cx + w / 2 - 0.01, min(dz), max(dz), 0.5, 0.6, m, 0.05)
-    hz = (zhead, zhead - 0.08 * face)
-    box('headboard', cx - w / 2 - 0.05, cx + w / 2 + 0.05, min(hz), max(hz), 0.05, 1.1, 'walnut', 0.02)
-    pw = (w - 0.2) / (2 if w > 1.2 else 1)
-    for k in range(2 if w > 1.2 else 1):
-        a = cx - w / 2 + 0.1 + k * pw
-        pz = (zhead + 0.08 * face, zhead + 0.48 * face)
-        box('pillow', a + 0.03, a + pw - 0.03, min(pz), max(pz), 0.55, 0.72, 'cream', 0.07)
+    soft('bed_frame', cx - w / 2, cx + w / 2, zb + 0.03, ze, 0.10, 0.30, 'oakfurn', 0.03, 1)
+    box('bed_foot_shadow', cx - w / 2 + 0.06, cx + w / 2 - 0.06, zb + 0.09, ze - 0.06, 0.0, 0.1, 'black')
+    hz = (zhead, zhead - 0.09 * face)
+    soft('headboard', cx - w / 2 - 0.06, cx + w / 2 + 0.06, min(hz), max(hz), 0.25, 1.05, 'headfab', 0.035, 2)
+    soft('mattress', cx - w / 2 + 0.015, cx + w / 2 - 0.015, zb + 0.05, ze - 0.02, 0.30, 0.52, 'sheet', 0.06, 2)
+    dz = (zhead + 0.62 * face, zf + 0.03 * face)
+    soft('duvet', cx - w / 2 - 0.05, cx + w / 2 + 0.05, min(dz), max(dz), 0.40, 0.64, m, 0.07, 3, wrinkle=0.022)
+    fz = (zhead + 0.50 * face, zhead + 0.72 * face)
+    soft('sheet_fold', cx - w / 2 - 0.045, cx + w / 2 + 0.045, min(fz), max(fz), 0.48, 0.66, 'sheet', 0.05, 2, wrinkle=0.012)
+    n = 2 if w > 1.2 else 1
+    pw = (w - 0.14) / n
+    for k in range(n):
+        a = cx - w / 2 + 0.07 + k * pw
+        pz = (zhead + 0.07 * face, zhead + 0.50 * face)
+        soft('pillow', a + 0.02, a + pw - 0.02, min(pz), max(pz), 0.52, 0.72, 'cream', 0.07, 3, wrinkle=0.014, rot=math.radians(2 if k else -2))
 
 def lamp(x, z, y=0.6):
     cyl('lamp_base', x, z, 0.08, y, y + 0.25, 'ceramic')
@@ -538,11 +631,23 @@ for x in (12.55, 13.15):
 box('counter_n', 12.8, 15.2, 1.5, 2.1, 0.0, 0.88, 'kitchen', 0.005)
 box('counter_e', 14.6, 15.2, 2.1, 3.9, 0.0, 0.88, 'kitchen', 0.005)
 box('worktop_n', 12.78, 15.22, 1.48, 2.12, 0.88, 0.92, 'stone')
-box('worktop_e', 14.58, 15.22, 2.1, 3.92, 0.88, 0.92, 'stone')
+wt_e = box('worktop_e', 14.58, 15.22, 2.1, 3.92, 0.88, 0.92, 'stone')
 box('upper_n', 12.8, 15.2, 1.5, 1.85, 1.5, 2.3, 'kitchen', 0.005)
-box('sink', 14.6, 15.05, 2.4, 2.9, 0.86, 0.93, 'black')
-box('hob', 13.62, 14.15, 1.56, 2.06, 0.92, 0.93, 'black')
-cyl('tap', 15.12, 2.65, 0.015, 0.92, 1.2, 'brass', 12)
+# single-bowl undermount sink (plan: east run, 45 x 50 cm), gooseneck mixer at the back
+cut = box('sink_cut', 14.70, 15.12, 2.42, 2.88, 0.84, 0.95, 'black')
+bm_ = wt_e.modifiers.new('sinkhole', 'BOOLEAN'); bm_.operation = 'DIFFERENCE'; bm_.object = cut; bm_.solver = 'EXACT'
+cut.hide_render = True; cut.display_type = 'WIRE'
+bowl = box('sink_bowl', 14.69, 15.13, 2.41, 2.89, 0.50, 0.885, 'steel')
+bowl.data.polygons[0].select = False
+import bmesh as _bm
+_b = _bm.new(); _b.from_mesh(bowl.data); _b.faces.ensure_lookup_table()
+top = max(_b.faces, key=lambda f: f.calc_center_median().z); _bm.ops.delete(_b, geom=[top], context='FACES_ONLY'); _b.to_mesh(bowl.data); _b.free()
+so_ = bowl.modifiers.new('wall', 'SOLIDIFY'); so_.thickness = 0.012; so_.offset = 1
+bv_ = bowl.modifiers.new('bev', 'BEVEL'); bv_.width = 0.02; bv_.segments = 3
+box('sink_rim', 14.675, 15.145, 2.395, 2.905, 0.885, 0.893, 'steel', 0.004)
+cyl('drain', 14.91, 2.65, 0.03, 0.502, 0.506, 'black', 24)
+tube('tap_kitchen', [(15.13, 2.65, 0.89), (15.13, 2.65, 1.10), (15.09, 2.65, 1.26), (14.99, 2.65, 1.27), (14.93, 2.65, 1.14)], 0.011, 'chrome')
+cyl('tap_base', 15.13, 2.65, 0.022, 0.89, 0.93, 'chrome', 24)
 # bedroom 1: double bed head on the north wall, wardrobe on the east wall
 bed(1.8, 0.22, 1.6, 2.05, 1)
 for x in (0.65, 2.95):
@@ -555,7 +660,10 @@ box('nightstand2', 2.48, 2.92, 6.3, 6.7, 0.0, 0.5, 'walnut', 0.01); lamp(2.7, 6.
 box('wardrobe2', 0.3, 4.6, 3.55, 4.15, 0.0, 2.4, 'kitchen', 0.005)
 # bath: vanity + mirror, shower with glass screen, wc
 box('vanity', 4.85, 5.85, 0.2, 0.7, 0.45, 0.85, 'walnut', 0.01)
-box('basin', 5.1, 5.6, 0.28, 0.62, 0.85, 0.95, 'ceramic', 0.02)
+VESSEL = [(0.0, 0.0), (0.07, 0.0), (0.13, 0.03), (0.19, 0.09), (0.215, 0.15), (0.212, 0.158), (0.20, 0.158), (0.19, 0.14), (0.15, 0.07), (0.07, 0.045), (0.0, 0.045)]
+lathe('vessel_basin', VESSEL, 5.35, 0.46, 0.85, 'ceramic', 2)
+tube('tap_bath', [(5.35, 0.18, 1.00), (5.35, 0.24, 1.00), (5.35, 0.36, 1.00), (5.35, 0.42, 0.96)], 0.012, 'chrome')
+box('tap_plate', 5.31, 5.39, 0.18, 0.2, 0.96, 1.04, 'chrome', 0.004)
 box('mirror', 4.95, 5.75, 0.17, 0.19, 1.1, 1.9, 'mirror')
 box('shower_tray', 5.95, 6.75, 0.15, 1.15, 0.0, 0.04, 'stone')
 box('shower_glass', 5.93, 5.95, 0.15, 1.15, 0.04, 2.1, 'glass')
@@ -564,7 +672,9 @@ box('bath_wall_tile', 4.75, 6.75, 0.15, 0.17, 0.0, 2.4, 'bathtile')
 box('shower_wall_tile', 6.73, 6.75, 0.15, 2.25, 0.0, 2.4, 'bathtile')
 # wc room
 box('wc2', 11.8, 12.3, 2.85, 3.35, 0.0, 0.42, 'ceramic', 0.08)
-box('basin2', 10.5, 10.95, 2.9, 3.3, 0.8, 0.9, 'ceramic', 0.02)
+box('basin2_shelf', 10.45, 10.95, 2.85, 3.3, 0.76, 0.80, 'ceramic', 0.01)
+lathe('vessel_basin2', VESSEL, 10.70, 3.08, 0.80, 'ceramic', 2, scale=0.8)
+tube('tap_wc', [(10.70, 2.80, 1.00), (10.70, 2.86, 1.00), (10.70, 2.97, 1.00), (10.70, 3.02, 0.96)], 0.011, 'chrome')
 
 # ---------------------------------------------------------------- light
 world = bpy.data.worlds.new('World'); scene.world = world
