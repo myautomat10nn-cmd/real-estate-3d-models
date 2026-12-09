@@ -414,7 +414,7 @@ def plate(img, cx, cz, yaw_deg, width, y0):
     p.visible_shadow = False; p.visible_diffuse = False; p.visible_glossy = True
     return p
 PLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plates')
-plate(f'{PLATES}/plate_street.jpg', -24.0, 6.0, 90, 46, -6.5)     # west, beyond the street (horizon of the frame at eye height)
+plate(f'{PLATES}/plate_street.jpg', -24.0, 6.0, 90, 46, -7.5)     # west, beyond the street (horizon of the frame at eye height)
 plate(f'{PLATES}/plate_street.jpg', 8.0, 31.0, 180, 52, -8.0)        # south, just beyond the road
 
 # ---------------------------------------------------------------- furniture (as on the furnished sheet)
@@ -524,7 +524,7 @@ for _c in (glb('SheenChair', 6.55, 5.55, 90, width=0.8), glb('SheenChair', 9.8, 
 table(7.6, 8.7, 5.25, 5.85, 0.38, top='walnut', leg='walnut')
 box('tv_unit', 7.2, 9.3, 4.12, 4.5, 0.0, 0.5, 'walnut', 0.01)
 box('tv', 7.6, 8.9, 4.15, 4.2, 0.95, 1.7, 'tv')
-glb('DiffuseTransmissionPlant', 6.15, 6.85, 20, height=1.1)
+# (no pot plant: not on the plan, and it clipped the wall)
 # dining (6 seats) + sideboard on the east wall, kitchen open to it
 table(11.95, 13.75, 5.37, 6.24, 0.75)
 for x in (12.3, 12.85, 13.4):
