@@ -21,3 +21,10 @@ NIMFON_SITE=../real-estate-3d python build_l1.py --samples 32 --res 1280 720 --s
 
 Rule for every model here: nothing that isn't in the drawings or the site photo. Furniture is the only
 addition (the flats are unfurnished). Level 1 finishes follow the site footage (greige large-format porcelain floors, light oak doors and frames, grey balcony tiles, the street and white blocks across it). The bathroom tiles are indicative: the footage shows it before tiling.
+
+## Third-party assets
+
+Furniture models in `blender/level1/assets` come from the Khronos glTF Sample Assets
+(https://github.com/KhronosGroup/glTF-Sample-Assets): GlamVelvetSofa, SheenChair and DiffuseTransmissionPlant.
+Each is under the licence stated in its folder there (CC-BY 4.0 or CC0); keep the attribution when you reuse them.
+The view plates in `blender/level1/plates` are frames from the owner's own site footage.
