@@ -317,23 +317,26 @@ ext_wall(False, 0.0, 0.0, 6.85, [(0.64, 3.0), (3.64, 6.64)])            # both b
 for (x0, x1, z0, z1) in [(3.0, 4.0, 0.13, 0.2), (5.55, 5.6, 5.3, 6.3), (7.4, 8.6, 4.1, 4.17), (15.17, 15.24, 4.2, 5.0), (0.13, 0.2, 7.0, 7.0)][:4]:
     box('radiator', x0, x1, z0, z1, 0.15, 0.75, 'radiator', 0.005)
 
-# balconies: slab, glass balustrade, timber-look fascia (as in the site photo on level 1)
-for r in PLAN['balconies']:
+# balconies as drawn on the plan: thin lines = frameless glass balustrade, thick lines = solid walls
+SOFFIT = {0: 'soffit', 1: 'ext', 2: 'ext'}   # west soffit white (footage IMG_3717), south ones charcoal (IMG_3719)
+for i, r in enumerate(PLAN['balconies']):
     x0, z0, x1, z1 = r
     box('balcony', x0, x1, z0, z1, -SLAB, 0.0, 'slab')
     box('balcony_deck', x0, x1, z0, z1, -0.01, 0.0, 'baltile')
-    edges = []
-    if x1 <= 0.01: edges = [('x', x0, z0, z1), ('z', z0, x0, x1), ('z', z1, x0, x1)]
-    else: edges = [('z', z1, x0, x1), ('x', x0, z0, z1) if x0 < 4.3 else None, ('x', x1, z0, z1)]
-    for e in edges:
-        if not e: continue
-        if e[0] == 'z': box('rail', e[2], e[3], e[1] - 0.012, e[1] + 0.012, 0.0, 1.05, 'glass')
-        else: box('rail', e[1] - 0.012, e[1] + 0.012, e[2], e[3], 0.0, 1.05, 'glass')
+    box('soffit', x0, x1, z0, z1, H, H + SLAB, SOFFIT[i])
+def rail(x0, z0, x1, z1):
+    if abs(z1 - z0) < 1e-6: box('rail', x0, x1, z0 - 0.01, z0 + 0.01, 0.0, 1.05, 'glass'); box('rail_shoe', x0, x1, z0 - 0.03, z0 + 0.03, 0.0, 0.06, 'frame')
+    else: box('rail', x0 - 0.01, x0 + 0.01, z0, z1, 0.0, 1.05, 'glass'); box('rail_shoe', x0 - 0.03, x0 + 0.03, z0, z1, 0.0, 0.06, 'frame')
+# west balcony (15 m2): glass on the west edge, closed by the building wall at the north end, planter at the south end
+rail(-1.96, 0.12, -1.96, 6.87)
+box('balc_wall_n', -2.0, 0.0, -0.12, 0.12, 0.0, H, 'ext')
+# small balcony (3 m2) off bedroom 2: glass on the west and south edges, solid wall on its east side
+rail(4.27, 6.85, 4.27, 8.43); rail(4.27, 8.43, 6.29, 8.43)
+# south balcony (13 m2): glass along the south edge, solid side walls at both ends (thick on the plan)
+box('balc_wall_w', 6.29, 6.52, 6.85, 8.89, 0.0, H, 'ext')
+box('balc_wall_e', 14.55, 14.78, 7.27, 8.89, 0.0, H, 'ext')
+rail(6.52, 8.89, 14.55, 8.89)
 box('fascia_w', -1.96 - 0.12, -1.96, 0.12, 6.85, -SLAB, 0.75, 'timber')
-# the balconies are covered by the slab of the floor above (white soffit with downlights, as filmed)
-for r in PLAN['balconies']:
-    x0, z0, x1, z1 = r
-    box('soffit', x0, x1, z0, z1, H, H + SLAB, 'soffit')
 # planter at the south end of the west balcony, drawn on the plan and seen in the footage
 box('planter', -1.97, 1.1, 6.87, 7.5, -SLAB, 0.62, 'white', 0.01)
 box('planter_soil', -1.9, 1.03, 6.94, 7.43, 0.55, 0.6, 'soil')
@@ -455,6 +458,14 @@ def dining_chair(cx, cz, face):
         for zz in (cz - 0.2, cz + 0.18):
             box('dchair_leg', ax, ax + 0.02, zz, zz + 0.02, 0, 0.44, 'black')
 
+def dining_chair_x(cx, cz, face):
+    box('dchair_seat', cx - 0.22, cx + 0.22, cz - 0.22, cz + 0.22, 0.44, 0.48, 'walnut', 0.01)
+    bx = cx - 0.2 * face
+    box('dchair_back', min(bx, bx - 0.03 * face), max(bx, bx - 0.03 * face), cz - 0.22, cz + 0.22, 0.48, 0.85, 'walnut', 0.01)
+    for ax in (cx - 0.2, cx + 0.18):
+        for zz in (cz - 0.2, cz + 0.18):
+            box('dchair_leg', ax, ax + 0.02, zz, zz + 0.02, 0, 0.44, 'black')
+
 def bed(cx, zhead, w, l, face=1, m='linen'):
     zf = zhead + l * face
     zb, ze = min(zhead, zf), max(zhead, zf)
@@ -504,7 +515,7 @@ def glb(name, cx, cz, yaw, width=None, height=None):
 
 # living, as drawn: sofa with its back to the balcony glazing, an armchair either side of a low table, TV on the core wall
 box('rug', 6.9, 9.9, 4.85, 6.55, 0.0, 0.012, 'rug')
-glb('GlamVelvetSofa', 8.15, 6.62, 180, width=2.2)
+sofa(7.25, 9.1, 7.08, 6.2)  # straight 3-seat sofa where the plan draws it
 for _c in (glb('SheenChair', 6.55, 5.55, 90, width=0.8), glb('SheenChair', 9.8, 5.55, -90, width=0.8)):
     for o in _c.children_recursive:
         if o.type == 'MESH' and o.data.materials and 'fabric' in (o.data.materials[0].name.lower() + 'fabric'):
@@ -515,22 +526,23 @@ box('tv_unit', 7.2, 9.3, 4.12, 4.5, 0.0, 0.5, 'walnut', 0.01)
 box('tv', 7.6, 8.9, 4.15, 4.2, 0.95, 1.7, 'tv')
 glb('DiffuseTransmissionPlant', 6.15, 6.85, 20, height=1.1)
 # dining (6 seats) + sideboard on the east wall, kitchen open to it
-table(12.2, 13.9, 5.55, 6.55, 0.75)
-for x in (12.55, 13.05, 13.55):
-    dining_chair(x, 5.3, -1); dining_chair(x, 6.8, 1)
+table(11.95, 13.75, 5.37, 6.24, 0.75)
+for x in (12.3, 12.85, 13.4):
+    dining_chair(x, 5.12, 1); dining_chair(x, 6.49, -1)
+dining_chair_x(11.7, 5.8, 1); dining_chair_x(14.0, 5.8, -1)
 box('sideboard', 14.75, 15.2, 5.0, 6.9, 0.0, 0.8, 'walnut', 0.01)
-for x in (12.75, 13.35):
-    cyl('pendant_cord', x, 6.05, 0.006, 1.6, H, 'black', 8)
-    cyl('pendant', x, 6.05, 0.18, 1.45, 1.6, 'lampshade')
+for x in (12.55, 13.15):
+    cyl('pendant_cord', x, 5.8, 0.006, 1.6, H, 'black', 8)
+    cyl('pendant', x, 5.8, 0.18, 1.45, 1.6, 'lampshade')
 # kitchen: L counter on the north and east walls, wall units, sink + hob
 box('counter_n', 12.8, 15.2, 1.5, 2.1, 0.0, 0.88, 'kitchen', 0.005)
 box('counter_e', 14.6, 15.2, 2.1, 3.9, 0.0, 0.88, 'kitchen', 0.005)
 box('worktop_n', 12.78, 15.22, 1.48, 2.12, 0.88, 0.92, 'stone')
 box('worktop_e', 14.58, 15.22, 2.1, 3.92, 0.88, 0.92, 'stone')
 box('upper_n', 12.8, 15.2, 1.5, 1.85, 1.5, 2.3, 'kitchen', 0.005)
-box('sink', 13.3, 13.9, 1.65, 2.0, 0.86, 0.93, 'black')
-box('hob', 14.68, 15.12, 2.6, 3.2, 0.92, 0.93, 'black')
-cyl('tap', 13.6, 1.62, 0.015, 0.92, 1.2, 'brass', 12)
+box('sink', 14.6, 15.05, 2.4, 2.9, 0.86, 0.93, 'black')
+box('hob', 13.62, 14.15, 1.56, 2.06, 0.92, 0.93, 'black')
+cyl('tap', 15.12, 2.65, 0.015, 0.92, 1.2, 'brass', 12)
 # bedroom 1: double bed head on the north wall, wardrobe on the east wall
 bed(1.8, 0.22, 1.6, 2.05, 1)
 for x in (0.65, 2.95):
